@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Change Review Panel – CW2 prototype</title>
+<meta name="claude:search" content="An interactive mock IDE prototype of a change review panel for an AI coding assistant. The user runs a low-risk or high-risk scripted code change, sees which files are in or out of scope, reviews evidence-linked risks, answers a one-question check, and accepts or rejects. Dark code-editor look, like a VS Code side panel.">
+<style>
+:root{
+  --bg:#1e1f22;--panel:#26282c;--panel2:#2d3036;--line:#3a3d44;--text:#e6e6e6;--mute:#9aa0aa;
+  --accent:#7c6cf0;--ok:#3fb27f;--warn:#e3a33b;--bad:#e5534b;--in:#2f6f4f;--out:#7a3b38;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+button{font:inherit;cursor:pointer;border-radius:6px;border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:6px 10px}
+button:hover{border-color:#5a5e68}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.ghost{background:transparent}
+button:disabled{opacity:.4;cursor:not-allowed}
+.app{display:grid;grid-template-rows:38px 1fr 26px;height:100vh}
+.top{display:flex;align-items:center;gap:12px;padding:0 12px;background:#18191c;border-bottom:1px solid var(--line);font-size:13px}
+.dots span{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;background:#555}
+.top .title{color:var(--mute)}
+.top .scen{margin-left:auto;display:flex;gap:6px;align-items:center}
+.top .scen label{color:var(--mute)}
+.main{display:grid;grid-template-columns:200px 1fr 420px;min-height:0}
+.tree{background:var(--panel);border-right:1px solid var(--line);padding:10px;font-size:13px;overflow:auto}
+.tree h4{margin:4px 0 8px;font-size:11px;letter-spacing:.06em;color:var(--mute);text-transform:uppercase}
+.tree div{padding:3px 6px;border-radius:4px;display:flex;justify-content:space-between;align-items:center}
+.tree div.active{background:var(--panel2)}
+.tag{font-size:10px;padding:1px 6px;border-radius:9px;font-weight:600}
+.tag.in{background:var(--in);color:#c9f1dc}.tag.out{background:var(--out);color:#ffd6d3}.tag.dep{background:#5d4a1f;color:#ffe2a8}
+.editor{display:flex;flex-direction:column;min-width:0;min-height:0}
+.tabs{display:flex;background:var(--panel);border-bottom:1px solid var(--line)}
+.tabs div{padding:7px 14px;font-size:13px;border-right:1px solid var(--line);color:var(--mute);cursor:pointer}
+.tabs div.on{color:var(--text);background:var(--bg)}
+.code{flex:1;overflow:auto;font:13px/1.6 var(--mono);padding:10px 0}
+.ln{display:grid;grid-template-columns:44px 18px 1fr;white-space:pre}
+.ln .n{color:#5c616b;text-align:right;padding-right:8px}
+.ln .g{text-align:center}
+.ln.add{background:rgba(63,178,127,.12)}.ln.del{background:rgba(229,83,75,.12);text-decoration:line-through;color:#c99}
+.ln.flash{outline:2px solid var(--warn);outline-offset:-2px}
+.gm{display:inline-block;width:10px;height:10px;border-radius:2px;cursor:pointer}
+.gm.h{background:var(--bad)}.gm.m{background:var(--warn)}.gm.l{background:#6b8cff}
+.chat{border-top:1px solid var(--line);background:var(--panel);padding:8px 10px;display:flex;gap:8px}
+.chat input{flex:1;background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:6px;padding:7px 10px;font:inherit}
+.side{background:var(--panel);border-left:1px solid var(--line);overflow:auto;padding:12px}
+.side h3{margin:0 0 4px;font-size:15px;display:flex;align-items:center;gap:8px}
+.card{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:10px 0}
+.card h5{margin:0 0 6px;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--mute);display:flex;justify-content:space-between;align-items:center}
+.muted{color:var(--mute)}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:14px;font-weight:600;font-size:12px}
+.pill.high{background:rgba(229,83,75,.18);color:#ff9d97}.pill.low{background:rgba(63,178,127,.18);color:#8fe3bb}.pill.med{background:rgba(227,163,59,.18);color:#ffd08a}
+.file{display:flex;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px dashed var(--line);font-family:var(--mono);font-size:12.5px}
+.file:last-child{border-bottom:0}
+.why{font-family:system-ui;font-size:12px;color:var(--mute);margin-top:2px}
+.chip{display:inline-flex;align-items:center;gap:6px;margin:3px 4px 0 0;padding:3px 8px;border-radius:12px;border:1px solid var(--line);font-size:12px;background:var(--bg)}
+.chip.off{opacity:.45;text-decoration:line-through}
+.chip button{padding:0 5px;border:0;background:transparent;color:var(--mute)}
+.risk{display:grid;grid-template-columns:14px 1fr auto;gap:8px;align-items:start;padding:6px 0;border-bottom:1px dashed var(--line)}
+.risk:last-child{border-bottom:0}
+.risk .ev{font-size:12px;color:var(--mute)}
+.risk a{color:#a99cff;cursor:pointer;font-size:12px}
+.sev{font-size:11px;color:var(--mute);text-align:right;white-space:nowrap}
+.dial{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.dial button{flex:1;border:0;border-radius:0;background:transparent}
+.dial button.on{background:var(--accent);color:#fff}
+.opt{display:block;width:100%;text-align:left;margin:5px 0}
+.opt:disabled{opacity:1;cursor:default}
+.opt.right{border-color:var(--ok);background:rgba(63,178,127,.15)}
+.opt.wrong{border-color:var(--bad);background:rgba(229,83,75,.12)}
+.actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.toast{position:fixed;left:50%;bottom:44px;transform:translateX(-50%);background:#111;border:1px solid var(--line);border-radius:8px;padding:10px 14px;box-shadow:0 8px 24px rgba(0,0,0,.4);display:none;gap:12px;align-items:center;z-index:5}
+.toast.show{display:flex}
+.status{display:flex;gap:16px;align-items:center;padding:0 12px;background:var(--accent);color:#fff;font-size:12px}
+.ledger{font-size:12.5px}
+.ledger div{padding:3px 0}
+.hidden{display:none!important}
+.empty{color:var(--mute);text-align:center;padding:40px 10px}
+textarea{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px;font:inherit;resize:vertical}
+.spin{display:inline-block;width:12px;height:12px;border:2px solid #fff6;border-top-color:#fff;border-radius:50%;animation:s 0.8s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top">
+    <span class="dots"><span style="background:#e5534b"></span><span style="background:#e3a33b"></span><span style="background:#3fb27f"></span></span>
+    <span class="title">user-service — Change Review Panel (CW2 prototype)</span>
+    <div class="scen">
+      <label>Demo task:</label>
+      <button id="scLow" data-testid="sc-low">A · Low-risk edit</button>
+      <button id="scHigh" data-testid="sc-high">B · Retry &amp; cache change</button>
+      <button id="reset" class="ghost" title="Reset">↺ Reset</button>
+    </div>
+  </div>
+
+  <div class="main">
+    <aside class="tree">
+      <h4>Project</h4>
+      <div class="active" data-file="fetch_user.py">fetch_user.py <span id="t-fetch"></span></div>
+      <div data-file="config.py">config.py <span id="t-config"></span></div>
+      <div data-file="requirements.txt">requirements.txt <span id="t-req"></span></div>
+      <div>tests/test_fetch.py</div>
+      <div>main.py</div>
+      <h4 style="margin-top:16px">Review depth</h4>
+      <div class="muted" style="display:block;font-size:12px">Set in the panel → applies to future changes.</div>
+    </aside>
+
+    <section class="editor">
+      <div class="tabs" id="tabs"></div>
+      <div class="code" id="code"></div>
+      <div class="chat">
+        <input id="prompt" placeholder="Ask the assistant to change the code…" />
+        <button class="primary" id="send">Send</button>
+      </div>
+    </section>
+
+    <aside class="side" id="side">
+      <div class="empty" id="emptyState">
+        <div style="font-size:30px">⟡</div>
+        <div><b>No pending change</b></div>
+        <div style="margin-top:6px">Pick a demo task at the top, or type a request below the editor.</div>
+      </div>
+      <div id="panel" class="hidden"></div>
+    </aside>
+  </div>
+
+  <div class="status"><span id="stDepth">Review depth: Balanced</span><span id="stRisk">No pending change</span><span id="stLedger">Why-Ledger: 0 entries</span></div>
+</div>
+
+<div class="toast" id="toast"><span id="toastMsg"></span><button id="toastUndo">Undo</button><button class="ghost" id="toastWhy">Why?</button></div>
+
+<script>
+/* ---------- data ---------- */
+const BASE = {
+"fetch_user.py": [
+"def fetch_user(user_id, transport, cache, now_fn, sleep_fn):",
+"    response = transport(user_id)",
+"    if response[\"status\"] == 200:",
+"        return response[\"data\"]",
+"    return None"],
+"config.py": [
+"TIMEOUT_SECONDS = 5",
+"LOG_LEVEL = \"INFO\""],
+"requirements.txt": [
+"requests==2.32.3"]
+};
+
+const LOW = {
+  prompt:"Add a docstring to fetch_user",
+  files:{"fetch_user.py":[
+    {t:"def fetch_user(user_id, transport, cache, now_fn, sleep_fn):"},
+    {t:"    \"\"\"Fetch a user record from the remote service.\"\"\"",a:1},
+    {t:"    response = transport(user_id)"},
+    {t:"    if response[\"status\"] == 200:"},
+    {t:"        return response[\"data\"]"},
+    {t:"    return None"}]},
+  scope:[{f:"fetch_user.py",in:true,why:"Named in your request"}],
+  risks:[], level:"low", signals:["1 file","comments only","no new dependency"]
+};
+
+function highFiles(includeOldContext){
+  const f = {
+   "fetch_user.py":[
+    {t:"from tenacity import retry, stop_after_attempt",a:1,id:"L-dep"},
+    {t:""},
+    {t:"RETRYABLE = {429, 500, 502, 503}",a:1},
+    {t:"CACHE_TTL = 60",a:1},
+    {t:""},
+    {t:"def fetch_user(user_id, transport, cache, now_fn, sleep_fn):"},
+    {t:"    entry = cache.get(user_id)",a:1},
+    {t:"    if entry and now_fn() - entry[\"timestamp\"] <= CACHE_TTL:",a:1,id:"L-ttl"},
+    {t:"        return entry[\"data\"]",a:1},
+    {t:"    response = transport(user_id)",d:1},
+    {t:"    for attempt in range(3):",a:1},
+    {t:"        response = transport(user_id)",a:1},
+    {t:"        if response[\"status\"] == 200:"},
+    {t:"            cache[user_id] = {\"timestamp\": now_fn(), \"data\": response[\"data\"]}",a:1},
+    {t:"            return response[\"data\"]"},
+    {t:"        if response[\"status\"] not in RETRYABLE:",a:1},
+    {t:"            break",a:1,id:"L-404"},
+    {t:"        sleep_fn(2 ** attempt)",a:1,id:"L-sleep"},
+    {t:"    return None"}]
+  };
+  if(includeOldContext){
+    f["config.py"]=[{t:"TIMEOUT_SECONDS = 30",a:1,id:"L-cfg"},{t:"TIMEOUT_SECONDS = 5",d:1},{t:"LOG_LEVEL = \"DEBUG\"",a:1},{t:"LOG_LEVEL = \"INFO\"",d:1}];
+  }
+  f["requirements.txt"]=[{t:"requests==2.32.3"},{t:"tenacity==9.0.0",a:1,id:"L-req"}];
+  return f;
+}
+function highRisks(includeOldContext){
+  const r=[
+    {sev:"h",title:"Sleeps after the final attempt",ev:"sleep_fn(2 ** attempt) runs on attempt 3 too → 1+2+4 s; brief requires delays of 1 s then 2 s only.",file:"fetch_user.py",line:"L-sleep",s:"High",l:"Likely"},
+    {sev:"m",title:"Cache boundary uses ≤ 60 s",ev:"Requirement says 'less than 60 seconds'. Entry exactly 60 s old is still served.",file:"fetch_user.py",line:"L-ttl",s:"Medium",l:"Possible"},
+    {sev:"m",title:"New dependency added but unused",ev:"tenacity is imported and pinned but the loop is hand-written.",file:"requirements.txt",line:"L-req",s:"Medium",l:"Certain"},
+    {sev:"l",title:"No test covers non-retryable 4xx",ev:"404 path breaks out of the loop; no test asserts transport is called once.",file:"fetch_user.py",line:"L-404",s:"Low",l:"Possible"}
+  ];
+  if(includeOldContext) r.unshift({sev:"h",title:"Out-of-scope config change",ev:"TIMEOUT_SECONDS 5→30 and LOG_LEVEL→DEBUG come from an earlier debugging chat, not this request.",file:"config.py",line:"L-cfg",s:"High",l:"Certain"});
+  return r;
+}
+
+/* ---------- state ---------- */
+let S;
+function fresh(){ return {mode:null, depth:"balanced", ctx:{debug:true, arch:true}, file:"fetch_user.py",
+  check:{answered:false, correct:false, skipped:false, reason:""}, ledger:[], applied:false, lastLedger:null}; }
+S = fresh();
+
+const $=id=>document.getElementById(id);
+const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+
+/* ---------- risk scoring ---------- */
+function proposal(){
+  if(S.mode==="low") return {...LOW, files:LOW.files};
+  const inc=S.ctx.debug;
+  const files=highFiles(inc), risks=highRisks(inc);
+  const scope=[{f:"fetch_user.py",in:true,why:"Named in your request"},{f:"requirements.txt",in:false,dep:true,why:"New package tenacity==9.0.0"}];
+  if(inc) scope.push({f:"config.py",in:false,why:"Carried over from earlier chat “debug slow login” (context)"});
+  const signals=["network + retry logic","cache semantics",(Object.keys(files).length)+" files","new dependency"];
+  return {prompt:"Add caching and retries with exponential backoff to fetch_user",files,scope,risks,level:"high",signals};
+}
+function needsCheck(p){
+  if(S.depth==="light") return false;
+  if(S.depth==="strict") return true;
+  return p.level==="high";
+}
+
+/* ---------- render ---------- */
+function renderTree(p){
+  const m={ "fetch_user.py":"t-fetch","config.py":"t-config","requirements.txt":"t-req"};
+  Object.values(m).forEach(id=>$(id).innerHTML="");
+  if(!p||S.applied) return;
+  p.scope.forEach(s=>{ $(m[s.f]).innerHTML = s.in?'<span class="tag in">in scope</span>':(s.dep?'<span class="tag dep">dep</span>':'<span class="tag out">out</span>'); });
+}
+function renderCode(p){
+  const files = p && !S.applied ? p.files : null;
+  const names = files ? Object.keys(files) : (S.appliedFiles ? Object.keys(S.appliedFiles) : ["fetch_user.py"]);
+  if(!names.includes(S.file)) S.file=names[0];
+  $("tabs").innerHTML = names.map(n=>`<div class="${n===S.file?'on':''}" data-tab="${n}">${n}${files&&files[n].some(l=>l.a||l.d)?' ●':''}</div>`).join("");
+  let lines;
+  if(files) lines = files[S.file];
+  else lines = (S.appliedFiles && S.appliedFiles[S.file]) || BASE[S.file].map(t=>({t}));
+  const riskByLine={}; if(files) p.risks.forEach(r=>{ if(r.file===S.file) riskByLine[r.line]=r; });
+  let n=0;
+  $("code").innerHTML = lines.map(l=>{
+    if(!l.d) n++;
+    const r = l.id && riskByLine[l.id];
+    const g = r?`<span class="gm ${r.sev}" title="${esc(r.title)}" data-risk="${l.id}"></span>`:(l.a?'+':l.d?'−':'');
+    return `<div class="ln ${l.a?'add':''} ${l.d?'del':''}" id="${l.id||''}"><span class="n">${l.d?'':n}</span><span class="g">${g}</span><span>${esc(l.t)||' '}</span></div>`;
+  }).join("");
+  document.querySelectorAll("[data-tab]").forEach(t=>t.onclick=()=>{S.file=t.dataset.tab;render();});
+  document.querySelectorAll("[data-risk]").forEach(g=>g.onclick=()=>jump(S.file,g.dataset.risk));
+}
+function renderPanel(p){
+  if(!p||S.applied){ $("emptyState").classList.remove("hidden"); $("panel").classList.add("hidden");
+    $("stRisk").textContent = S.applied?"Change applied":"No pending change"; return; }
+  $("emptyState").classList.add("hidden"); $("panel").classList.remove("hidden");
+  const lvl = p.level==="high"?'<span class="pill high">● High impact</span>':'<span class="pill low">● Low impact</span>';
+  const chk = needsCheck(p);
+  const outCount = p.scope.filter(s=>!s.in).length;
+  $("stRisk").textContent = `Pending: ${p.level} impact · ${p.risks.length} risk(s) · ${outCount} outside scope`;
+
+  let h = `<h3>Change Review ${lvl}</h3>
+  <div class="muted" style="font-size:12px">Request: “${esc(p.prompt)}”</div>
+  <div class="muted" style="font-size:12px;margin-top:2px">Why this level: ${p.signals.join(" · ")}</div>`;
+
+  /* Scope Fence */
+  h += `<div class="card" data-testid="scope"><h5>① Scope Fence <span class="muted" style="text-transform:none">${outCount?outCount+' outside your request':'all in scope'}</span></h5>`;
+  p.scope.forEach(s=>{
+    const tag = s.in?'<span class="tag in">IN SCOPE</span>':(s.dep?'<span class="tag dep">NEW DEP</span>':'<span class="tag out">OUT OF SCOPE</span>');
+    h += `<div class="file"><div>${s.f}<div class="why">${esc(s.why)}</div></div><div style="display:flex;gap:6px;align-items:center">${tag}${s.in?'':`<button class="ghost" data-drop="${s.f}" style="padding:2px 8px;font-size:12px">Drop</button>`}</div></div>`;
+  });
+  if(S.mode==="high"){
+    h += `<div style="margin-top:8px;font-size:12px" class="muted">Context the assistant is using:</div>
+      <span class="chip ${S.ctx.debug?'':'off'}">💬 Earlier chat: “debug slow login” <button data-ctx="debug" title="${S.ctx.debug?'Exclude':'Include'}">${S.ctx.debug?'✕':'↺'}</button></span>
+      <span class="chip ${S.ctx.arch?'':'off'}">📄 README architecture notes <button data-ctx="arch">${S.ctx.arch?'✕':'↺'}</button></span>
+      <span class="chip">📄 fetch_user.py</span>`;
+  }
+  h += `</div>`;
+
+  /* Risk radar */
+  h += `<div class="card" data-testid="risks"><h5>② Risks with evidence <span class="muted" style="text-transform:none">severity · likelihood</span></h5>`;
+  if(!p.risks.length) h += `<div class="muted">No risks detected for this change.</div>`;
+  p.risks.forEach(r=>{
+    h += `<div class="risk"><span class="gm ${r.sev}" style="margin-top:4px"></span><div><b>${esc(r.title)}</b><div class="ev">${esc(r.ev)}</div><a data-jump="${r.file}|${r.line}">Show in ${r.file} →</a></div><div class="sev">${r.s}<br>${r.l}</div></div>`;
+  });
+  h += `</div>`;
+
+  /* Friction dial + check */
+  h += `<div class="card" data-testid="dial"><h5>③ Review depth</h5>
+    <div class="dial">${["light","balanced","strict"].map(d=>`<button data-depth="${d}" class="${S.depth===d?'on':''}">${d[0].toUpperCase()+d.slice(1)}</button>`).join("")}</div>
+    <div class="muted" style="font-size:12px;margin-top:6px">${S.depth==="light"?"Never asks. Risks are still listed.":S.depth==="balanced"?"Asks one question only for high-impact changes.":"Asks one question for every change."}</div>`;
+  if(chk){
+    const c=S.check;
+    h += `<div style="margin-top:10px"><b>Quick check (1 question)</b><div class="muted" style="font-size:12px">Predict the behaviour before you accept.</div>
+      <div style="margin:8px 0 4px">If <code>transport</code> returns <code>{"status": 404}</code>, how many times is it called?</div>`;
+    const opts=[["a","3 times – it retries until attempts run out"],["b","Once – 404 is not retried"],["c","Twice – one retry then stop"]];
+    opts.forEach(([k,t])=>{
+      let cls=""; if(c.answered){ if(k==="b") cls="right"; else if(c.pick===k) cls="wrong"; }
+      h += `<button class="opt ${cls}" data-ans="${k}" ${c.answered?'disabled':''}>${t}</button>`;
+    });
+    if(c.answered) h += `<div style="font-size:12.5px;margin-top:6px">${c.correct?'✔ Correct.':'✘ Not quite.'} Line ${lineNo("L-404")} breaks out of the loop for any status outside {429, 500, 502, 503}. <a data-jump="fetch_user.py|L-404" style="color:#a99cff;cursor:pointer">See line →</a></div>`;
+    if(!c.answered && !c.skipped) h += `<button class="ghost" id="skipBtn" style="margin-top:6px;font-size:12px">Skip check…</button>`;
+    if(c.skipping) h += `<div style="margin-top:6px"><textarea id="skipReason" rows="2" placeholder="Reason (saved to the Why-Ledger), e.g. ‘covered by my own tests’"></textarea><button id="skipOk" style="margin-top:4px">Skip and continue</button></div>`;
+    if(c.skipped) h += `<div class="muted" style="font-size:12px;margin-top:6px">Skipped – reason logged: “${esc(c.reason||'none given')}”</div>`;
+    h += `</div>`;
+  } else {
+    h += `<div class="muted" style="font-size:12px;margin-top:8px">No check needed at this depth.</div>`;
+  }
+  h += `</div>`;
+
+  const blocked = chk && !S.check.answered && !S.check.skipped;
+  h += `<div class="actions">
+    <button class="primary" id="accept" ${blocked?'disabled':''} data-testid="accept">Accept change</button>
+    <button id="askWhy">Ask why</button>
+    <button id="reject">Reject</button></div>
+    ${blocked?'<div class="muted" style="font-size:12px;margin-top:6px">Answer or skip the quick check to enable Accept.</div>':''}
+    <div id="whyBox" class="card hidden"></div>`;
+
+  $("panel").innerHTML = h;
+
+  document.querySelectorAll("[data-ctx]").forEach(b=>b.onclick=()=>{ const k=b.dataset.ctx; S.ctx[k]=!S.ctx[k]; regenerate(); });
+  document.querySelectorAll("[data-drop]").forEach(b=>b.onclick=()=>{ if(b.dataset.drop==="config.py"){S.ctx.debug=false;regenerate();} else { toast("Dropping requirements.txt: assistant removes the unused tenacity import.",false); dropDep(); } });
+  document.querySelectorAll("[data-jump]").forEach(a=>a.onclick=()=>{const [f,l]=a.dataset.jump.split("|"); jump(f,l);});
+  document.querySelectorAll("[data-depth]").forEach(b=>b.onclick=()=>{S.depth=b.dataset.depth; $("stDepth").textContent="Review depth: "+S.depth[0].toUpperCase()+S.depth.slice(1); render();});
+  document.querySelectorAll("[data-ans]").forEach(b=>b.onclick=()=>{S.check={answered:true,pick:b.dataset.ans,correct:b.dataset.ans==="b"}; render();});
+  if($("skipBtn")) $("skipBtn").onclick=()=>{S.check.skipping=true;render();};
+  if($("skipOk")) $("skipOk").onclick=()=>{S.check={skipped:true,reason:$("skipReason").value.trim()};render();};
+  $("accept").onclick=accept;
+  $("reject").onclick=()=>{ addLedger("Rejected"); S.mode=null; render(); toast("Change rejected and logged.",false); };
+  $("askWhy").onclick=()=>{ const w=$("whyBox"); w.classList.toggle("hidden");
+    w.innerHTML = S.mode==="high" ? `<h5>Assistant's reasoning</h5><div style="font-size:12.5px">I added a loop of 3 attempts because the request mentions retries, and a cache check before calling the service. <b>Assumption:</b> “exponential backoff” means 2<sup>n</sup> seconds. <b>Alternative:</b> use <code>tenacity</code> decorators (shorter, but adds a dependency). <b>Uncertain:</b> whether 60 s is inclusive.</div>`
+    : `<h5>Assistant's reasoning</h5><div style="font-size:12.5px">Docstring only. No behaviour change.</div>`; };
+}
+let _dropDep=false;
+function dropDep(){ _dropDep=true; regenerate(); }
+function lineNo(id){ const p=proposal(); const ls=p.files["fetch_user.py"]; let n=0; for(const l of ls){ if(!l.d)n++; if(l.id===id) return n;} return "?"; }
+function jump(f,id){ S.file=f; render(); const el=document.getElementById(id); if(el){ el.scrollIntoView({block:"center"}); el.classList.add("flash"); setTimeout(()=>el.classList.remove("flash"),1600);} }
+
+function regenerate(){
+  $("panel").innerHTML = `<div class="empty"><span class="spin"></span><div style="margin-top:8px">Regenerating with updated context…</div></div>`;
+  setTimeout(()=>{ S.check={answered:false}; render(); },500);
+}
+
+function render(){
+  let p = S.mode ? proposal() : null;
+  if(p && _dropDep && S.mode==="high"){
+    p.files["fetch_user.py"]=p.files["fetch_user.py"].filter(l=>l.id!=="L-dep"); if(p.files["fetch_user.py"][0].t==="") p.files["fetch_user.py"].shift();
+    delete p.files["requirements.txt"]; p.scope=p.scope.filter(s=>s.f!=="requirements.txt"); p.risks=p.risks.filter(r=>r.file!=="requirements.txt");
+    p.signals=p.signals.filter(s=>s!=="new dependency").map(s=>s.endsWith("files")?Object.keys(p.files).length+" files":s);
+  }
+  S._p=p;
+  renderTree(p); renderCode(p); renderPanel(p);
+  $("stLedger").textContent="Why-Ledger: "+S.ledger.length+" entr"+(S.ledger.length===1?"y":"ies");
+}
+
+function addLedger(decision){
+  const p=S._p; if(!p) return;
+  const e={time:new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}), req:p.prompt, decision, level:p.level,
+    files:Object.keys(p.files), excluded:S.mode==="high"&&!S.ctx.debug?["earlier chat “debug slow login”"]:[],
+    risks:p.risks.map(r=>r.title), check:S.check.answered?(S.check.correct?"answered correctly":"answered incorrectly, explanation shown"):S.check.skipped?("skipped: "+(S.check.reason||"no reason")):"not required"};
+  S.ledger.push(e); S.lastLedger=e;
+}
+function accept(){
+  const p=S._p;
+  const auto = !needsCheck(p) && p.level==="low";
+  addLedger(auto?"Auto-applied (low impact)":"Accepted after review");
+  S.appliedFiles={}; for(const [f,ls] of Object.entries(p.files)) S.appliedFiles[f]=ls.filter(l=>!l.d).map(l=>({t:l.t}));
+  S.applied=true; S.mode=null; render();
+  toast(auto?"Low-impact change applied without interrupting you.":"Change accepted. Decision saved to the Why-Ledger.",true);
+}
+function toast(msg,withUndo){
+  $("toastMsg").textContent=msg; $("toastUndo").style.display=withUndo?"":"none"; $("toastWhy").style.display=S.lastLedger?"":"none";
+  $("toast").classList.add("show"); clearTimeout(window._tt); window._tt=setTimeout(()=>$("toast").classList.remove("show"),6000);
+}
+$("toastUndo").onclick=()=>{ S.applied=false; S.appliedFiles=null; $("toast").classList.remove("show"); render(); };
+$("toastWhy").onclick=()=>{ const e=S.lastLedger; if(!e) return; $("toast").classList.remove("show");
+  $("emptyState").classList.add("hidden"); $("panel").classList.remove("hidden");
+  $("panel").innerHTML=`<h3>Why-Ledger entry</h3><div class="card ledger">
+   <div><b>${e.time}</b> · ${esc(e.req)}</div><div>Decision: <b>${e.decision}</b> (${e.level} impact)</div>
+   <div>Files: ${e.files.join(", ")}</div>${e.excluded.length?`<div>Context excluded: ${e.excluded.join(", ")}</div>`:""}
+   <div>Risks shown: ${e.risks.length?e.risks.join("; "):"none"}</div><div>Quick check: ${e.check}</div></div>
+   <div class="muted" style="font-size:12px">This entry is added to the pull request description so reviewers can ask “why this way?”.</div>
+   <div class="actions"><button id="closeL">Close</button></div>`;
+  $("closeL").onclick=()=>render(); };
+
+function start(mode){ $("toast").classList.remove("show"); S.mode=mode; S.applied=false; S.appliedFiles=null; S.check={answered:false}; S.ctx={debug:true,arch:true}; _dropDep=false; S.file="fetch_user.py";
+  $("prompt").value = mode==="low"?LOW.prompt:"Add caching and retries with exponential backoff to fetch_user";
+  $("panel").innerHTML=""; $("emptyState").classList.add("hidden"); $("panel").classList.remove("hidden");
+  $("panel").innerHTML=`<div class="empty"><span class="spin"></span><div style="margin-top:8px">Assistant is preparing a change…</div></div>`;
+  setTimeout(()=>{
+    render();
+    if(mode==="low" && !needsCheck(S._p)){ accept(); }
+  },600);
+}
+$("scLow").onclick=()=>start("low");
+$("scHigh").onclick=()=>start("high");
+$("send").onclick=()=>{ const v=$("prompt").value.toLowerCase(); if(!v) return; start(/retr|cach|backoff/.test(v)?"high":"low"); };
+$("prompt").addEventListener("keydown",e=>{ if(e.key==="Enter") $("send").click(); });
+$("reset").onclick=()=>{ $("toast").classList.remove("show"); S=fresh(); _dropDep=false; $("stDepth").textContent="Review depth: Balanced"; render(); };
+document.querySelectorAll(".tree [data-file]").forEach(d=>d.onclick=()=>{S.file=d.dataset.file; if(!S._p||!S._p.files[S.file]) {} render();});
+render();
+</script>
+</body>
+</html>
